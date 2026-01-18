@@ -1,0 +1,5 @@
+('1', 'tushar ', '18\\08\\2004', 'Male', 'B.tech', 'hindu', 'aiml', 'parsotam lal', 'jyoti', 'army', 'housewife')
+('1', 'tushar lal', '18-08-2004', 'Male', 'Select class', 'hindu', 'ai ml', 'parshotam lal', 'jeevan jyoti', 'ex serviceman', 'homemaker')
+('2', 'harbans', '564', 'Male', '4', 'yu56', 'y5e', 'y56', '5y', '65y', '5ty')
+('1', 'Tushar Lal', '18-08-2004', 'Male', 'B.tech', 'Hindu', 'AI ML', 'Parshotam Lal', 'Jeevan Jyoti', 'ex serviceman', 'homemaker')
+('2', 'gg', 'fdsg', 'Male', '4', 'gs', 'gs', 'gsg', 'gs', 'gsd', 'gds')
