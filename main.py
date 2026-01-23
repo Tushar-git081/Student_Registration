@@ -341,7 +341,7 @@ Button(root, text="Upload", width=19, height=2, font="arial 12 bold", bg="lightb
 Button(root, text="Save", width=19, height=2, font="arial 12 bold", bg="lightgreen", command=save).place(x=1000, y=450)
 Button(root, text="Reset", width=19, height=2, font="arial 12 bold", bg="lightpink", command=clear).place(x=1000, y=530)
 Button(root, text="Exit", width=19, height=2, font="arial 12 bold", bg="grey", command=Exit).place(x=1000, y=610)
-Button(root,text="camara",width=19,height=2,font="arial 12 bold",bg="yellow",command=capture_image).place(x=1000,y=690)
+Button(root,text="camera",width=19,height=2,font="arial 12 bold",bg="yellow",command=capture_image).place(x=1000,y=690)
 
 
 create_db()
