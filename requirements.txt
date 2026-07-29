@@ -1,0 +1,6 @@
+streamlit
+tkinter
+PIL
+opencv
+mysql-connector
+google-generativeai
