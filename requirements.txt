@@ -1,3 +1,4 @@
 opencv-python
 mysql-connector-python
 google-generativeai
+streamlit
