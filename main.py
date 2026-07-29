@@ -1,350 +1,314 @@
-from tkinter import *
-from datetime import date
-from tkinter import messagebox, filedialog
-from tkinter.ttk import Combobox
-from PIL import Image, ImageTk
+"""
+Student Registration System — Web version (Streamlit)
+
+Converted from a tkinter desktop app. Run locally with:
+    streamlit run main.py
+
+Deploy on Render with a start command like:
+    streamlit run main.py --server.port $PORT --server.address 0.0.0.0
+
+Environment variables expected (set these in Render's dashboard, NOT in code):
+    DB_HOST      (e.g. your MySQL host)
+    DB_NAME      (e.g. PROJECT)
+    DB_USER      (e.g. root)
+    DB_PASSWORD
+"""
+
 import os
-import shutil
+from datetime import date
+
+import streamlit as st
 import mysql.connector
 from mysql.connector import Error
-from database import create_db, create_table
-from BotUI import main12
-import cv2
-# import tkinter as tk
+from PIL import Image
+
+# Optional: only import these if the files exist in your project.
+# from database import create_db, create_table
+# from BotUI import main12  # BotUI's tkinter UI will need its own web rewrite
+
+st.set_page_config(page_title="Student Registration System", layout="wide")
+
+CLASS_OPTIONS = [
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+    "B.A", "M.A", "BCA", "MCA", "B.com", "M.com", "BBA", "MBA",
+    "B.tech", "M.tech", "B.pharma", "D.pharma", "M.pharma",
+]
+
+IMAGE_DIR = "student_images"
 
 
-# Set up colors
-background = "#06283D"
-framebg = "#EDEDED"
-framefg = "#06283D"
-
-# Create the main window
-root = Tk()
-root.title("Student Registration System")
-root.geometry("1250x700+210+100")
-root.config(bg=background)
-root.iconbitmap(r"")
-
-def chat():
-    main12()
-    
-def capture_image():
-    cap = cv2.VideoCapture(0) 
-    if not cap.isOpened():
-        messagebox.showerror("Camera Error", "Could not open camera.")
-        return
-
-    ret, frame = cap.read()
-    if ret:
-        cv2.imwrite("captured_image.jpg", frame)
-        messagebox.showinfo("Image Captured", "Image saved as captured_image.jpg")
-    else:
-        messagebox.showerror("Capture Error", "Failed to capture image.")
-
-    cap.release()
-
-def connect_to_db():
+# --------------------------------------------------------------------------
+# Database helpers
+# --------------------------------------------------------------------------
+def get_connection():
+    """Open a MySQL connection using environment variables (never hardcode
+    credentials in source code — especially not in something you deploy)."""
     try:
         connection = mysql.connector.connect(
-            host="localhost",
-            database="PROJECT",
-            user="root",
-            password="Tusharlal7381@"
+            host=os.environ.get("DB_HOST", "localhost"),
+            database=os.environ.get("DB_NAME", "PROJECT"),
+            user=os.environ.get("DB_USER", "root"),
+            password=os.environ.get("DB_PASSWORD", ""),
         )
         if connection.is_connected():
             return connection
     except Error as e:
-        messagebox.showerror("Database Error", f"Error connecting to MySQL: {e}")
-        return None
+        st.error(f"Error connecting to MySQL: {e}")
+    return None
+
 
 def generate_registration_no():
-    connection = connect_to_db()
+    connection = get_connection()
     if connection is None:
         return None
-
     cursor = connection.cursor()
     cursor.execute("SELECT MAX(registration_no) FROM admin")
     max_reg_no = cursor.fetchone()[0]
     cursor.close()
     connection.close()
-
     return 1 if max_reg_no is None else max_reg_no + 1
 
-def save():
-    if (not name.get() or not dob.get() or not radio.get() or
-        not class1.get() or not religion.get() or not skills.get() or
-        not father.get() or not mother.get() or not father_occu.get() or
-        not mother_occu.get()):
-        messagebox.showerror("Error", "All fields are required")
-        return
 
-    registration_no = Registration.get()
-    if registration_no is None:
-        return
-
-    connection = connect_to_db()
+def save_student(data: dict, image_file):
+    connection = get_connection()
     if connection is None:
-        return
+        return False
 
     cursor = connection.cursor()
     insert_query = """
-    INSERT INTO admin (registration_no, name, dob, gender, class, religion, skill, father_name, mother_name, father_occupation, mother_occupation)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO admin
+        (registration_no, name, dob, gender, class, religion, skill,
+         father_name, mother_name, father_occupation, mother_occupation)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """
-    data_tuple = (registration_no, name.get(), dob.get(), "Male" if radio.get() == 1 else "Female", class1.get(), religion.get(), skills.get(), father.get(), mother.get(), father_occu.get(), mother_occu.get())
-
+    values = (
+        data["registration_no"], data["name"], data["dob"], data["gender"],
+        data["class1"], data["religion"], data["skills"], data["father"],
+        data["mother"], data["father_occu"], data["mother_occu"],
+    )
     try:
-        cursor.execute(insert_query, data_tuple)
+        cursor.execute(insert_query, values)
         connection.commit()
-        messagebox.showinfo("Success", "Data Submitted Successfully")
+        st.success("Data submitted successfully")
     except Error as e:
-        messagebox.showerror("Database Error", f"Error inserting data: {e}")
+        st.error(f"Error inserting data: {e}")
+        return False
     finally:
         cursor.close()
         connection.close()
 
-    with open("records.txt", "a") as a:
-        a.write(f"{data_tuple}\n")
+    with open("records.txt", "a") as f:
+        f.write(f"{values}\n")
 
-    if filename:
-        try:
-            if not os.path.exists("student images"):
-                os.makedirs("student images")
-            shutil.copy(filename, f"student images/{name.get()}.jpg")
-        except Exception as e:
-            messagebox.showerror("File Error", f"Error saving image: {e}")
+    if image_file is not None:
+        save_student_image(image_file, data["name"])
 
-    Registration.set(generate_registration_no())
-    clear()
+    return True
 
-def Exit():
-    root.destroy()
 
-def showimage():
-    global filename
-    global img
-    filename = filedialog.askopenfilename(initialdir=os.getcwd(), title="Select image file",
-                                          filetype=(("JPG File", ".jpg"), ("PNG File", ".png"), ("All File", ".")))
-    if filename:
-        img = Image.open(filename)
-        resized_image = img.resize((190, 190))
-        photo2 = ImageTk.PhotoImage(resized_image)
-        lb1.config(image=photo2)
-        lb1.image = photo2
-        
-def clear():
-    name.set("")
-    dob.set("")
-    radio.set(0)
-    class1.set("Select class")
-    religion.set("")
-    skills.set("")
-    father.set("")
-    mother.set("")
-    father_occu.set("")
-    mother_occu.set("")
-    Registration.set(generate_registration_no())
-    lb1.config(image='')
-
-def selection():
-    pass
-
-def search_student():
-    reg_no = search.get()
-    if not reg_no:
-        messagebox.showerror("Error", "Please enter a registration number")
-        return
-
-    connection = connect_to_db()
+def update_student(data: dict, image_file):
+    connection = get_connection()
     if connection is None:
-        return
-
-    cursor = connection.cursor()
-    query = "SELECT * FROM admin WHERE registration_no = %s"
-    try:
-        cursor.execute(query, (reg_no,))
-        result = cursor.fetchone()
-        if result:
-            Registration.set(result[0])
-            name.set(result[1])
-            dob.set(result[2])
-            radio.set(1 if result[3] == "Male" else 2)
-            class1.set(result[4])
-            religion.set(result[5])
-            skills.set(result[6])
-            father.set(result[7])
-            mother.set(result[8])
-            father_occu.set(result[9])
-            mother_occu.set(result[10])
-            # Displaying the image if saved
-            image_path = f"student images/{result[1]}.jpg"
-            if os.path.exists(image_path):
-                img = Image.open(image_path)
-                resized_image = img.resize((190, 190))
-                photo2 = ImageTk.PhotoImage(resized_image)
-                lb1.config(image=photo2)
-                lb1.image = photo2
-            else:
-                lb1.config(image='')
-                lb1.image = None
-        else:
-            messagebox.showinfo("Not Found", "No student found with this registration number")
-    except Error as e:
-        messagebox.showerror("Database Error", f"Error fetching data: {e}")
-    finally:
-        cursor.close()
-        connection.close()
-
-def update_student():
-    if (not name.get() or not dob.get() or not radio.get() or
-        not class1.get() or not religion.get() or not skills.get() or
-        not father.get() or not mother.get() or not father_occu.get() or
-        not mother_occu.get()):
-        messagebox.showerror("Error", "All fields are required")
-        return
-
-    registration_no = Registration.get()
-    if registration_no is None:
-        return
-
-    connection = connect_to_db()
-    if connection is None:
-        return
+        return False
 
     cursor = connection.cursor()
     update_query = """
-    UPDATE admin 
-    SET name=%s, dob=%s, gender=%s, class=%s, religion=%s, skill=%s, father_name=%s, mother_name=%s, father_occupation=%s, mother_occupation=%s
-    WHERE registration_no=%s
+        UPDATE admin
+        SET name=%s, dob=%s, gender=%s, class=%s, religion=%s, skill=%s,
+            father_name=%s, mother_name=%s, father_occupation=%s, mother_occupation=%s
+        WHERE registration_no=%s
     """
-    data_tuple = (name.get(), dob.get(), "Male" if radio.get() == 1 else "Female", class1.get(), religion.get(), skills.get(), father.get(), mother.get(), father_occu.get(), mother_occu.get(), registration_no)
-
+    values = (
+        data["name"], data["dob"], data["gender"], data["class1"],
+        data["religion"], data["skills"], data["father"], data["mother"],
+        data["father_occu"], data["mother_occu"], data["registration_no"],
+    )
     try:
-        cursor.execute(update_query, data_tuple)
+        cursor.execute(update_query, values)
         connection.commit()
-        messagebox.showinfo("Success", "Data Updated Successfully")
+        st.success("Data updated successfully")
     except Error as e:
-        messagebox.showerror("Database Error", f"Error updating data: {e}")
+        st.error(f"Error updating data: {e}")
+        return False
     finally:
         cursor.close()
         connection.close()
 
-    with open("records.txt", "a") as a:
-        a.write(f"Updated: {data_tuple}\n")
+    with open("records.txt", "a") as f:
+        f.write(f"Updated: {values}\n")
 
-    if filename:
-        try:
-            if not os.path.exists("student images"):
-                os.makedirs("student images")
-            shutil.copy(filename, f"student images/{name.get()}.jpg")
-        except Exception as e:
-            messagebox.showerror("File Error", f"Error saving image: {e}")
+    if image_file is not None:
+        save_student_image(image_file, data["name"])
 
-    clear()
-
-# Top frames
-Label(root, text="Email: tslal043@gmail.com", width=10, height=3, bg="#f0687c", anchor='e').pack(side=TOP, fill=X)
-Label(root, text="STUDENT REGISTRATION", width=10, height=2, bg="#c36464", fg="#fff", font='arial 20 bold').pack(side=TOP, fill=X)
-
-# Search box to update
-search = StringVar()
-Entry(root, textvariable=search, width=15, bd=2, font='arial 20').place(x=820, y=70)
-imageicon = PhotoImage(file=r"")
-srch = Button(root, text="Search", compound=LEFT, image=imageicon, width=113, height=35, bg="#68ddfa", font="arial 13 bold", command=search_student)
-srch.place(x=1070, y=70)
-
-img3 = PhotoImage(r"")
-update_button = Button(root, bg="white", image=img3, command=update_student)
-update_button.place(x=100, y=70)
-
-# Registration and date
-Label(root, text="Registration No", font="arial 13", fg=framebg, bg=background).place(x=30, y=150)
-Label(root, text="Date", font="arial 13", fg=framebg, bg=background).place(x=500, y=150)
-
-Registration = StringVar()
-Date = StringVar()
-
-reg_entry = Entry(root, textvariable=Registration, width=15, font="arial 10")
-reg_entry.place(x=160, y=150)
-Registration.set(generate_registration_no())
-
-today = date.today()
-d1 = today.strftime("%d/%m/%Y")
-Date_entry = Entry(root, textvariable=Date, width=15, font="arial 10")
-Date_entry.place(x=560, y=150)
-Date.set(d1)
-
-chat_bot =  Button(root, text = "CHAT WITH TUSHAR", font = "robot 12 bold", command = chat)
-chat_bot.place(x = 720, y = 150)
-
-# Student details
-obj = LabelFrame(root, text="Student's Details", font=20, bd=2, width=900, bg=framebg, fg=framefg, height=250, relief=GROOVE)
-obj.place(x=30, y=200)
-
-# Labels
-Label(obj, text="Full Name:", font="arial 13", bg=framebg, fg=framefg).place(x=30, y=50)
-Label(obj, text="Date of Birth:", font="arial 13", bg=framebg, fg=framefg).place(x=30, y=100)
-Label(obj, text="Gender:", font="arial 13", bg=framebg, fg=framefg).place(x=30, y=150)
-Label(obj, text="Class:", font="arial 13", bg=framebg, fg=framefg).place(x=500, y=50)
-Label(obj, text="Religion:", font="arial 13", bg=framebg, fg=framefg).place(x=500, y=100)
-Label(obj, text="Skills:", font="arial 13", bg=framebg, fg=framefg).place(x=500, y=150)
-
-# Entry fields
-name = StringVar()
-dob = StringVar()
-radio = IntVar()
-class1 = StringVar()
-religion = StringVar()
-skills = StringVar()
-
-Entry(obj, textvariable=name, font="arial 13", bg=framebg, fg=framefg).place(x=160, y=50)
-Entry(obj, textvariable=dob, font="arial 13", bg=framebg, fg=framefg).place(x=160, y=100)
-Radiobutton(obj, text="Male", variable=radio, value=1, font="arial 13", bg=framebg, fg=framefg, command=selection).place(x=150, y=150)
-Radiobutton(obj, text="Female", variable=radio, value=2, font="arial 13", bg=framebg, fg=framefg, command=selection).place(x=220, y=150)
-
-class1 = Combobox(obj, values=["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "B.A", "M.A", "BCA", "MCA", "B.com", "M.com", "BBA", "MBA", "B.tech", "M.tech", "B.pharma", "D.pharma", "M.pharma"], font="arial 13 bold", state="readonly")
-class1.place(x=590, y=50)
-class1.set("Select class")
-Entry(obj, textvariable=religion, font="arial 13", bg=framebg, fg=framefg).place(x=590, y=100)
-Entry(obj, textvariable=skills, font="arial 13", bg=framebg, fg=framefg).place(x=590, y=150)
-
-# Parents details
-obj2 = LabelFrame(root, text="Parent's Details", font=20, bd=2, width=900, bg=framebg, fg=framefg, height=220, relief=GROOVE)
-obj2.place(x=30, y=470)
-
-Label(obj2, text="Father's Name:", font="arial 13", bg=framebg, fg=framefg).place(x=30, y=50)
-Label(obj2, text="Mother's Name:", font="arial 13", bg=framebg, fg=framefg).place(x=500, y=50)
-Label(obj2, text="Occupation:", font="arial 13", bg=framebg, fg=framefg).place(x=30, y=100)
-Label(obj2, text="Occupation:", font="arial 13", bg=framebg, fg=framefg).place(x=500, y=100)
-
-# Entry fields for parents
-father = StringVar()
-mother = StringVar()
-father_occu = StringVar()
-mother_occu = StringVar()
-
-Entry(obj2, textvariable=father, font="arial 13", bg=framebg, fg=framefg).place(x=160, y=50)
-Entry(obj2, textvariable=mother, font="arial 13", bg=framebg, fg=framefg).place(x=690, y=50)
-Entry(obj2, textvariable=father_occu, font="arial 13", bg=framebg, fg=framefg).place(x=160, y=100)
-Entry(obj2, textvariable=mother_occu, font="arial 13", bg=framebg, fg=framefg).place(x=690, y=100)
-
-# Image
-f = Frame(root, bd=3, bg="black", width=200, height=200, relief=GROOVE)
-f.place(x=1000, y=150)
-
-img = PhotoImage(file=r"")
-lb1 = Label(f, bg="black", image=img)
-lb1.place(x=0, y=0)
-
-# Buttons
-Button(root, text="Upload", width=19, height=2, font="arial 12 bold", bg="lightblue", command=showimage).place(x=1000, y=370)
-Button(root, text="Save", width=19, height=2, font="arial 12 bold", bg="lightgreen", command=save).place(x=1000, y=450)
-Button(root, text="Reset", width=19, height=2, font="arial 12 bold", bg="lightpink", command=clear).place(x=1000, y=530)
-Button(root, text="Exit", width=19, height=2, font="arial 12 bold", bg="grey", command=Exit).place(x=1000, y=610)
-Button(root,text="camera",width=19,height=2,font="arial 12 bold",bg="yellow",command=capture_image).place(x=1000,y=690)
+    return True
 
 
-create_db()
-create_table()
+def search_student(reg_no: str):
+    connection = get_connection()
+    if connection is None:
+        return None
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SELECT * FROM admin WHERE registration_no = %s", (reg_no,))
+        result = cursor.fetchone()
+        return result
+    except Error as e:
+        st.error(f"Error fetching data: {e}")
+        return None
+    finally:
+        cursor.close()
+        connection.close()
 
-root.mainloop()
+
+def save_student_image(image_file, student_name: str):
+    os.makedirs(IMAGE_DIR, exist_ok=True)
+    path = os.path.join(IMAGE_DIR, f"{student_name}.jpg")
+    image = Image.open(image_file)
+    image.convert("RGB").save(path)
+    return path
+
+
+# --------------------------------------------------------------------------
+# Session state defaults
+# --------------------------------------------------------------------------
+defaults = {
+    "registration_no": None,
+    "name": "", "dob": "", "gender": "Male", "class1": CLASS_OPTIONS[0],
+    "religion": "", "skills": "", "father": "", "mother": "",
+    "father_occu": "", "mother_occu": "",
+    "loaded_image_path": None,
+}
+for key, val in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = val
+
+if st.session_state["registration_no"] is None:
+    st.session_state["registration_no"] = generate_registration_no()
+
+
+def clear_form():
+    for key, val in defaults.items():
+        st.session_state[key] = val
+    st.session_state["registration_no"] = generate_registration_no()
+
+
+# --------------------------------------------------------------------------
+# UI
+# --------------------------------------------------------------------------
+st.markdown(
+    "<div style='background:#c36464;color:white;padding:12px;text-align:center;"
+    "font-size:24px;font-weight:bold;'>STUDENT REGISTRATION</div>",
+    unsafe_allow_html=True,
+)
+st.caption("Email: tslal043@gmail.com")
+
+# --- Search / lookup ---
+with st.expander("🔍 Search existing student", expanded=False):
+    search_col1, search_col2 = st.columns([3, 1])
+    search_reg_no = search_col1.text_input("Registration No to search")
+    if search_col2.button("Search"):
+        result = search_student(search_reg_no)
+        if result:
+            st.session_state["registration_no"] = result[0]
+            st.session_state["name"] = result[1]
+            st.session_state["dob"] = str(result[2])
+            st.session_state["gender"] = result[3]
+            st.session_state["class1"] = result[4]
+            st.session_state["religion"] = result[5]
+            st.session_state["skills"] = result[6]
+            st.session_state["father"] = result[7]
+            st.session_state["mother"] = result[8]
+            st.session_state["father_occu"] = result[9]
+            st.session_state["mother_occu"] = result[10]
+            existing_image = os.path.join(IMAGE_DIR, f"{result[1]}.jpg")
+            st.session_state["loaded_image_path"] = (
+                existing_image if os.path.exists(existing_image) else None
+            )
+            st.success("Student found — form populated below.")
+        else:
+            st.warning("No student found with this registration number.")
+
+st.divider()
+
+col_reg, col_date = st.columns(2)
+col_reg.text_input("Registration No", value=str(st.session_state["registration_no"]), disabled=True)
+col_date.text_input("Date", value=date.today().strftime("%d/%m/%Y"), disabled=True)
+
+st.subheader("Student's Details")
+c1, c2 = st.columns(2)
+with c1:
+    st.session_state["name"] = st.text_input("Full Name", value=st.session_state["name"])
+    st.session_state["dob"] = st.text_input("Date of Birth (DD/MM/YYYY)", value=st.session_state["dob"])
+    st.session_state["gender"] = st.radio("Gender", ["Male", "Female"],
+                                           index=0 if st.session_state["gender"] == "Male" else 1,
+                                           horizontal=True)
+with c2:
+    st.session_state["class1"] = st.selectbox(
+        "Class", CLASS_OPTIONS,
+        index=CLASS_OPTIONS.index(st.session_state["class1"]) if st.session_state["class1"] in CLASS_OPTIONS else 0,
+    )
+    st.session_state["religion"] = st.text_input("Religion", value=st.session_state["religion"])
+    st.session_state["skills"] = st.text_input("Skills", value=st.session_state["skills"])
+
+st.subheader("Parent's Details")
+p1, p2 = st.columns(2)
+with p1:
+    st.session_state["father"] = st.text_input("Father's Name", value=st.session_state["father"])
+    st.session_state["father_occu"] = st.text_input("Father's Occupation", value=st.session_state["father_occu"])
+with p2:
+    st.session_state["mother"] = st.text_input("Mother's Name", value=st.session_state["mother"])
+    st.session_state["mother_occu"] = st.text_input("Mother's Occupation", value=st.session_state["mother_occu"])
+
+st.subheader("Student Photo")
+img_tab1, img_tab2 = st.tabs(["Upload a photo", "Use camera"])
+uploaded_image = None
+with img_tab1:
+    uploaded_image = st.file_uploader("Choose a JPG or PNG", type=["jpg", "jpeg", "png"])
+with img_tab2:
+    camera_image = st.camera_input("Take a photo")
+    if camera_image is not None:
+        uploaded_image = camera_image
+
+preview_image = uploaded_image or st.session_state.get("loaded_image_path")
+if preview_image:
+    st.image(preview_image, width=190)
+
+st.divider()
+
+b1, b2, b3 = st.columns(3)
+
+if b1.button("💾 Save", use_container_width=True, type="primary"):
+    data = {
+        "registration_no": st.session_state["registration_no"],
+        "name": st.session_state["name"], "dob": st.session_state["dob"],
+        "gender": st.session_state["gender"], "class1": st.session_state["class1"],
+        "religion": st.session_state["religion"], "skills": st.session_state["skills"],
+        "father": st.session_state["father"], "mother": st.session_state["mother"],
+        "father_occu": st.session_state["father_occu"], "mother_occu": st.session_state["mother_occu"],
+    }
+    required = [data["name"], data["dob"], data["gender"], data["class1"],
+                data["religion"], data["skills"], data["father"], data["mother"],
+                data["father_occu"], data["mother_occu"]]
+    if not all(required):
+        st.error("All fields are required")
+    else:
+        if save_student(data, uploaded_image):
+            clear_form()
+            st.rerun()
+
+if b2.button("✏️ Update", use_container_width=True):
+    data = {
+        "registration_no": st.session_state["registration_no"],
+        "name": st.session_state["name"], "dob": st.session_state["dob"],
+        "gender": st.session_state["gender"], "class1": st.session_state["class1"],
+        "religion": st.session_state["religion"], "skills": st.session_state["skills"],
+        "father": st.session_state["father"], "mother": st.session_state["mother"],
+        "father_occu": st.session_state["father_occu"], "mother_occu": st.session_state["mother_occu"],
+    }
+    if update_student(data, uploaded_image):
+        clear_form()
+        st.rerun()
+
+if b3.button("🔄 Reset", use_container_width=True):
+    clear_form()
+    st.rerun()
