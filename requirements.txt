@@ -1,4 +1,3 @@
-PIL
 opencv
 mysql-connector
 google-generativeai
